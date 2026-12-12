@@ -3,6 +3,6 @@
   "minVersion": "0.8",
   "package": "dev.inventorytsundere.mixin",
   "compatibilityLevel": "JAVA_21",
-  "client": ["RecipeAccess", "InventoryMixin", "ChestMixin", "RecipeInputMixin", "ScreenExitMixin"],
+  "client": ["RecipeAccess", "InventoryMixin", "ChestMixin", "RecipeInputMixin", "ScreenExitMixin", "GameplayHudMixin"],
   "injectors": {"defaultRequire": 1}
 }

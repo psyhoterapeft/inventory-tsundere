@@ -21,13 +21,17 @@ final class CompanionRenderer {
 
     void render(DrawContext g, TextRenderer font, Pet pet, ItemStack item, Text speech, int alpha) {
         int n=pet.field().size(), x=(int)Math.round(pet.x()), y=(int)Math.round(pet.y());
-        int u=pet.frame()*CELL, v=pet.pose().row*CELL;
         boolean right=pet.facingRight();
-        g.drawTexture(RenderPipelines.GUI_TEXTURED,ATLAS,x,y,(float)(right ? u : u+CELL),(float)v,
-                n,n,right ? CELL : -CELL,CELL,ATLAS_WIDTH,ATLAS_HEIGHT,(alpha<<24)|0xFFFFFF);
+        drawSprite(g,x,y,n,pet.pose().row,pet.frame(),right,alpha);
         if (!item.isEmpty() && pet.pranking()) drawSouvenir(g,pet,item,x,y,n,right);
         boolean chasing=pet.pose()==Pet.Pose.FLEE || pet.pose()==Pet.Pose.RESIST;
         if (speech!=null || chasing) bubble(g,font,pet,x,y,n,speech,chasing);
+    }
+
+    static void drawSprite(DrawContext g,int x,int y,int n,int row,int column,boolean right,int alpha) {
+        int u=column*CELL, v=row*CELL;
+        g.drawTexture(RenderPipelines.GUI_TEXTURED,ATLAS,x,y,(float)(right ? u : u+CELL),(float)v,
+                n,n,right ? CELL : -CELL,CELL,ATLAS_WIDTH,ATLAS_HEIGHT,(alpha<<24)|0xFFFFFF);
     }
 
     private static void drawSouvenir(DrawContext g,Pet pet,ItemStack item,int x,int y,int n,boolean right) {
