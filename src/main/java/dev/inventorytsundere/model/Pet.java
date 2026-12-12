@@ -13,7 +13,7 @@ public final class Pet {
     }
     private enum State { IDLE, RUN, PRESS, DRAG, FALL, LAND, POUT, SNEAK, SNATCH, FLEE, RESIST, RETURN, CELEBRATE }
     public static final int POKES = 3;
-    private static final double TIMEOUT = 20;
+    private static final double TIMEOUT = 20, RETURN_TIME = .64, CELEBRATION_TIME = .8;
     private Playfield field;
     private Playfield.Zone rail;
     private State state = State.IDLE;
@@ -62,7 +62,7 @@ public final class Pet {
         return switch (state) {
             case SNATCH -> smooth(age / .48);
             case FLEE, RESIST -> 1;
-            case RETURN -> 1 - smooth(age / .64);
+            case RETURN -> 1 - smooth(age / RETURN_TIME);
             default -> 0;
         };
     }
@@ -175,19 +175,34 @@ public final class Pet {
         moveTo(dropX+(targetX-dropX)*smooth(t),dropY+(targetY-dropY)*smooth(t)-height*4*t*(1-t));
         return t>=1;
     }
+    /** elapsed is unpaused time, not the clamped animation delta. */
     public void advance(double elapsed) {
         if (!visible() || !Double.isFinite(elapsed) || elapsed <= 0) return;
-        // Limit catch-up after an alt-tab or slow frame; never teleport across the screen.
+        if (pranking() && state != State.RETURN && state != State.CELEBRATE) {
+            prankTime += elapsed;
+            if (prankTime >= TIMEOUT - 1e-8) {
+                elapsed = Math.max(0, prankTime - TIMEOUT);
+                startReturn();
+            }
+        }
+        // The last two poses stand still. Carry overshoot across their boundaries
+        // so neither low FPS nor a single late frame can extend the chase.
+        if (state == State.RETURN || state == State.CELEBRATE) {
+            age += elapsed;
+            if (state == State.RETURN && age >= RETURN_TIME) {
+                age -= RETURN_TIME;
+                state = State.CELEBRATE;
+            }
+            if (state == State.CELEBRATE && age >= CELEBRATION_TIME) cancelPrank();
+            return;
+        }
+        // Cap only motion: never teleport a running sprite across the screen.
         for (double t=Math.min(elapsed,.12); t>1e-8;) {
             double dt=Math.min(.016,t); t-=dt; step(dt);
         }
     }
     private void step(double dt) {
         age+=dt;
-        if (pranking()) {
-            prankTime+=dt;
-            if (prankTime>=TIMEOUT && state!=State.RETURN && state!=State.CELEBRATE) startReturn();
-        }
         switch (state) {
             case IDLE -> { if (age >= 1.65 && rail.railEnd()-rail.railStart() > 2) set(State.RUN); }
             case RUN -> {
@@ -233,8 +248,6 @@ public final class Pet {
                     set(State.FLEE);
                 }
             }
-            case RETURN -> { if (age>=.64) set(State.CELEBRATE); }
-            case CELEBRATE -> { if (age>=.8) cancelPrank(); }
             default -> { /* Pointer drives position; timer drives animation. */ }
         }
     }

@@ -3,6 +3,7 @@ package dev.inventorytsundere.client;
 import dev.inventorytsundere.model.HudPatrol;
 import net.minecraft.client.MinecraftClient;
 import net.minecraft.client.gui.DrawContext;
+import net.minecraft.client.option.AttackIndicator;
 import net.minecraft.util.Arm;
 
 /** No mouse hooks or slot edits while playing: the HUD pet is decoration only. */
@@ -17,7 +18,7 @@ public final class GameplayCompanion {
 
     private void render(DrawContext context) {
         var client = MinecraftClient.getInstance();
-        if (!Settings.INSTANCE.enabled || client.options.hudHidden || client.currentScreen != null
+        if (!Settings.get().enabled || client.options.hudHidden || client.currentScreen != null
                 || client.player == null || client.player.isSpectator()) {
             previous = null;
             lastFrame = 0;
@@ -25,8 +26,9 @@ public final class GameplayCompanion {
         }
         boolean offhand = !client.player.getOffHandStack().isEmpty();
         boolean mainRight = client.player.getMainArm() == Arm.RIGHT;
+        boolean indicator = client.options.getAttackIndicator().getValue() == AttackIndicator.HOTBAR;
         var route = HudPatrol.route(context.getScaledWindowWidth(), context.getScaledWindowHeight(),
-                Settings.INSTANCE.size, offhand && mainRight, offhand && !mainRight);
+                Settings.get().size, mainRight, offhand, indicator);
         if (route == null) {
             previous = null;
             lastFrame = 0;
@@ -38,7 +40,6 @@ public final class GameplayCompanion {
         previous = route;
         lastFrame = now;
         var frame = HudPatrol.frame(route, elapsed);
-        CompanionRenderer.drawSprite(context, frame.x(), route.top(), route.size(),
-                frame.row(), frame.column(), frame.right(), 255);
+        MoodContext.draw(context, route, frame);
     }
 }

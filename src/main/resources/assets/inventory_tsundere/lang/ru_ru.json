@@ -72,5 +72,21 @@
   "inventory_tsundere.snack.4": "Я только понюхаю!",
   "inventory_tsundere.snack.5": "Делиться полезно!",
   "inventory_tsundere.hint": "Нажимай!",
-  "inventory_tsundere.empty": "Хотбар пуст!"
+  "inventory_tsundere.empty": "Хотбар пуст!",
+  "inventory_tsundere.gem.0": "Блестит! Мне идёт?",
+  "inventory_tsundere.gem.1": "Сделаю заколку!",
+  "inventory_tsundere.gem.2": "Моё сокровище!",
+  "inventory_tsundere.gem.3": "Искрится, смотри!",
+  "inventory_tsundere.gem.4": "Просто любуюсь!",
+  "inventory_tsundere.gem.5": "Как звёздочка...",
+  "inventory_tsundere.wake": "Я не спала. Я охраняла!",
+  "inventory_tsundere.feint": "Сдаюсь... Шучу!",
+  "inventory_tsundere.wardrobe.hint": "Сон или три касания!",
+  "inventory_tsundere.wardrobe.classic": "Сиреневое худи",
+  "inventory_tsundere.wardrobe.star": "Кардиган «Звёздочка»",
+  "inventory_tsundere.wardrobe.mint": "Худи «Мятная молния»",
+  "inventory_tsundere.auto_prank.on": "Автошалости: вкл.",
+  "inventory_tsundere.auto_prank.off": "Автошалости: выкл.",
+  "inventory_tsundere.dialogue.on": "Реплики: вкл.",
+  "inventory_tsundere.dialogue.off": "Реплики: выкл."
 }

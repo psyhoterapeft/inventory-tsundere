@@ -2,7 +2,7 @@ plugins {
     id 'fabric-loom' version '1.14.10'
 }
 
-version = '0.2.1'
+version = '0.4.0'
 group = 'dev.inventorytsundere'
 
 loom {
@@ -50,11 +50,23 @@ tasks.withType(AbstractArchiveTask).configureEach {
 tasks.register('verifyReleaseResources') {
     dependsOn tasks.named('remapJar')
     def archive = tasks.named('remapJar').flatMap { it.archiveFile }
+    def releaseVersion = project.version.toString()
     inputs.file(archive)
+    inputs.property('releaseVersion', releaseVersion)
     doLast {
         def parser = new groovy.json.JsonSlurper()
         new java.util.zip.ZipFile(archive.get().asFile).withCloseable { file ->
             def metadata = parser.parse(file.getInputStream(file.getEntry('fabric.mod.json')))
+            assert metadata.id == 'inventory_tsundere' && metadata.environment == 'client'
+            assert metadata.version == releaseVersion : "Wrong release version: ${metadata.version}"
+            assert file.getEntry(metadata.icon) != null : "Missing ${metadata.icon}"
+            assert metadata.mixins == ['inventory-tsundere.mixins.json']
+            def mixins = parser.parse(file.getInputStream(file.getEntry(metadata.mixins.first())))
+            assert mixins.client.containsAll(['GameplayHudMixin', 'InventoryMixin', 'ChestMixin', 'ScreenExitMixin'])
+            for (String name : mixins.client) {
+                def path = mixins['package'].replace('.', '/') + '/' + name + '.class'
+                assert file.getEntry(path) != null : "Missing ${path}"
+            }
             def nestedIds = metadata.jars.collect { entry ->
                 assert file.getEntry(entry.file) != null : "Unbundled dependency: ${entry.file}"
                 def input = file.getInputStream(file.getEntry(entry.file))
@@ -66,7 +78,8 @@ tasks.register('verifyReleaseResources') {
                 }
             } as Set
             assert nestedIds.containsAll(['fabric-api-base', 'fabric-resource-loader-v1']) : "Missing resource loader in ${nestedIds}"
-            for (String asset : ['textures/gui/tsundere.png', 'lang/en_us.json', 'lang/ru_ru.json']) {
+            for (String asset : ['textures/gui/tsundere.png', 'textures/gui/tsundere_star.png',
+                                  'textures/gui/tsundere_mint.png', 'lang/en_us.json', 'lang/ru_ru.json']) {
                 assert file.getEntry("assets/inventory_tsundere/${asset}") != null : "Missing ${asset}"
             }
         }

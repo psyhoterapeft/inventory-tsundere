@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Compile Sumi's five illustrated key poses into an 88-frame, pixel-perfect GUI atlas.
+"""Compile Sumi's five illustrated key poses into three 136-frame, pixel-perfect GUI atlases.
 
 Requires Python >=3.10 and Pillow >=10.1. Re-run from any directory. The atlas and contact
 sheet are checked in; building or running Minecraft does not require Python or Pillow.
@@ -8,7 +8,7 @@ from __future__ import annotations
 
 import argparse
 from pathlib import Path
-from PIL import Image, ImageChops, ImageDraw, ImageFont
+from PIL import Image, ImageChops, ImageColor, ImageDraw, ImageFont
 
 ART = Path(__file__).resolve().parent
 ATLAS = ART.parent / "src/main/resources/assets/inventory_tsundere/textures/gui/tsundere.png"
@@ -19,7 +19,9 @@ GIF = ART / "preview.gif"
 CELL = 48
 FOOT = 44
 N = Image.Resampling.NEAREST
-ROWS = ("idle", "run", "drag", "land", "pout", "sneak", "snatch", "flee", "resist", "return", "celebrate")
+ROWS = ("idle", "run", "drag", "land", "pout", "sneak", "snatch", "flee", "resist", "return", "celebrate",
+        "sit", "nap", "wake", "heart", "tuck", "feint")
+STYLES = ("classic", "star", "mint")
 
 INK = "#332039"
 EYE = "#5b2946"
@@ -39,13 +41,64 @@ def draw_on(canvas, source, xy=(0, 0)):
 EYES = (((24,17),(29,16)), ((28,18),(32,17)), ((24,20),(30,18)),
         ((24,29),(29,28)), ((25,17),(30,16)))
 
-def prepare():
+# Five fabric shades are common to both the key poses and articulated sleeves.
+# Keep the skin, berry eyes, hair and surroundings out of these substitutions.
+FABRIC = ("#765980", "#9677a1", "#b293bd", "#c4a4cc", "#dfc3dd")
+PALETTES = {"star": ("#23315b", "#344481", "#425999", "#536caf", "#8d9ddd"),
+            "mint": ("#624c91", "#7163ac", "#5dacb4", "#70d6c6", "#bcf7dd")}
+PINS = {
+    "star": ("....o....", "...oyo...", "...oyo...", "oooywyooo", ".oyyyyyo.", "..oygyo..", "..yy.yy..", ".yo...oy."),
+    "mint": ("....oooo.", "...ommmo.", "..omwmo..", ".ommoo...", ".ommmmmo.", "...ommo..", "..omo....", ".mo......"),
+}
+PIN_COLORS = {"o":"#402943", "y":"#ffdc62", "w":"#fff7dd", "g":"#ed9448", "m":"#73ffe2"}
+
+def dress(src, pose, style):
+    """Paint the pin and seams before animation so they follow the body."""
+    p=src.copy()
+    d=ImageDraw.Draw(p)
+    cx,cy=((30,10),(33,11),(31,13),(30,22),(31,11))[pose]
+    d.rectangle((cx-2,cy-2,cx+2,cy+3),fill="#50304f")
+    for j,row in enumerate(PINS[style]):
+        for i,k in enumerate(row):
+            if k!=".": d.point((cx-4+i,cy-3+j),fill=PIN_COLORS[k])
+    # Each collar follows its own perspective, including the runner's lean.
+    collar,hem=(((26,23),(26,32)), ((28,23),(22,31)), ((26,24),(26,31)),
+                ((24,32),(23,40)), ((27,23),(26,32)))[pose]
+    x,y=collar
+    a,b=hem
+    accent="#ffcb64" if style=="star" else "#8affdc"
+    lining="#273368" if style=="star" else "#695298"
+    d.line([(x-3,y),(x,y+3),(x+3,y)],fill=lining,width=2)
+    d.line([(x-3,y),(x,y+3),(x+3,y)],fill=accent)
+    d.line((x,y+3,a,b),fill=lining,width=2)
+    if style=="star":
+        d.line((a-4,b,a+3,b),fill=accent)
+        for t in (0,.5,1):
+            d.point((round(x+(a-x)*t),round(y+3+(b-y-3)*t)),fill="#fff2b0")
+    else:
+        d.line((x,y+3,a,b),fill="#c9ffea")
+        d.rectangle((x,y+2,x+1,y+3),fill="#f7fcff")
+        d.line((a-5,b-2,a-3,b),fill=lining)
+        d.line((a+2,b,a+4,b-2),fill=lining)
+    return p
+
+def recolor(sheet,style):
+    if style=="classic": return sheet
+    palette={ImageColor.getrgb(k)+(255,): ImageColor.getrgb(v)+(255,)
+             for k,v in zip(FABRIC,PALETTES[style])}
+    out=sheet.copy()
+    pixels=sheet.get_flattened_data() if hasattr(sheet,"get_flattened_data") else sheet.getdata()
+    out.putdata([palette.get(px,px) for px in pixels])
+    return out
+
+def prepare(style="classic"):
     # Editable at native resolution in any pixel editor. The five 48px key poses
     # already share their footprint, limited palette and anchor on the pixel grid.
     src = Image.open(SOURCE).convert("RGBA")
     if src.size!=(48*5,48):
         raise ValueError(f"{SOURCE.name}: expected a single row of five 48px cells")
-    return [src.crop((i*48,0,(i+1)*48,48)) for i in range(5)]
+    base=[src.crop((i*48,0,(i+1)*48,48)) for i in range(5)]
+    return base if style=="classic" else [dress(p,i,style) for i,p in enumerate(base)]
 
 def face(src, pose, blink=0):
     p = src.copy()
@@ -362,10 +415,106 @@ def celebrate(base,n):
     return out
 
 
-def frames():
-    base=prepare()
-    return [[f(base,i) for i in range(8)] for f in (idle,running,dragged,land,pout,
-                                                     sneak,snatch,flee,resist,give_back,celebrate)]
+def sit(base,n,tucked=False):
+    """A low perch with swinging sneakers, or arms folded over raised knees."""
+    out=blank()
+    d=ImageDraw.Draw(out)
+    bob=(0,0,-1,-1,-1,0,0,0)[n]
+    kick=(0,1,2,1,0,-1,-2,-1)[n]
+    upper=face(base[0],0,(0,0,0,1,2,1,0,0)[n]).crop((0,0,48,35))
+    draw_on(out,upper,(-2,8+bob))
+    if tucked:
+        joint_leg(d,(24,40),(31,31),(34,40),(37,42),True)
+        joint_leg(d,(20,40),(26,32),(29,41),(32+kick,42))
+        sleeve(d,(26,33+bob),(33,33+bob),(31,34+bob),True)
+        sleeve(d,(17,34+bob),(22,37+bob),(28,35+bob))
+        # A tiny star floats off the clasp while both hands keep warm.
+        sparkle(d,36,19-n, (0,1,2,1,0,1,1,0)[n])
+    else:
+        joint_leg(d,(24,39),(31,37),(34,40-kick//2),(37,41-kick//2),True)
+        joint_leg(d,(20,39),(26,38),(27+kick,41),(30+kick,42))
+        sleeve(d,(17,33+bob),(15,38),(14,41))
+        sleeve(d,(26,33+bob),(28,35+bob),(31,35+bob),True)
+    return out
+
+def tuck(base,n):
+    return sit(base,n,True)
+
+def nap(base,n):
+    # Rotate on the pixel grid, tuck the head into a sleeve and lift the
+    # shoulders one pixel per breath. The crescent still reads when mirrored.
+    out=blank()
+    d=ImageDraw.Draw(out)
+    dy=(0,0,-1,-1,-2,-1,-1,0)[n]
+    joint_leg(d,(31,35),(36,33+dy),(39,40),(41,42),True)
+    joint_leg(d,(30,37),(35,38),(32,41),(36,42))
+    d.ellipse((17,27+dy,34,43),fill=INK)
+    d.ellipse((18,28+dy,33,42),fill="#9677a1")
+    d.arc((18,28+dy,33,42),190,345,fill="#dfc3dd",width=2)
+    head=face(base[0],0,2).crop((10,4,36,22)).transpose(Image.Transpose.ROTATE_90)
+    draw_on(out,head,(6,19))
+    sleeve(d,(28,33+dy),(26,39),(19,41))
+    d.line((15,43,23,43),fill="#765980")
+    x=27
+    y=11+dy
+    d.ellipse((x,y,x+8,y+8),fill="#ffda88")
+    d.ellipse((x+3,y-1,x+9,y+5),fill=(0,0,0,0))
+    sparkle(d,22,18-n,(0,1,1,2,1,1,0,0)[n],colour="#ffe8b2")
+    sparkle(d,39,20+dy,(2,1,0,0,0,1,1,2)[n],colour="#d8cee9")
+    return out
+
+def wake(base,n):
+    if n==0: return nap(base,0)
+    if n==1: return sit(base,4,True)
+    if n==2: return sit(base,5)
+    h=(.90,.98,1.04,1.01,1)[n-3]
+    out=scale_anchored(face(base[0],0,2 if n in (3,4) else 0),1,h)
+    d=ImageDraw.Draw(out)
+    if n<7:
+        up=(4,9,13,6)[n-3]
+        for side in (-1,1):
+            sleeve(d,(24+side*5,27),(24+side*9,29-up//2),(24+side*13,29-up),side>0)
+        sparkle(d,38,12-(n-3),(1,2,2,0)[n-3])
+    return out
+
+def quiet_heart(base,n):
+    # At low health, a gentle reminder without extra text, sound or a jump.
+    out=face(base[0],0,(0,1,2,2,2,1,0,0)[n])
+    d=ImageDraw.Draw(out)
+    dy=(1,1,0,0,-1,-1,0,1)[n]
+    sleeve(d,(28,26),(30,31),(27,28+dy),True)
+    sleeve(d,(19,26),(20,31),(23,28+dy))
+    x=33+n//3
+    y=17-n
+    for j,row in enumerate(("..oo..oo..",".oppooppo.","opwppppppo","oppppppppo",
+                            ".oppppppo.","..orrrro..","...orro...","....oo....")):
+        for i,k in enumerate(row):
+            if k!=".": d.point((x+i,y+j),fill={"o":INK,"p":PIN,"w":WHITE,"r":"#df668b"}[k])
+    sparkle(d,39,28-n,(0,1,0,0,1,2,1,0)[n],colour=PIN)
+    return out
+
+def feint(base,n):
+    # A too-early white flag, still holding tight to the icon in the other hand.
+    out=face(base[0],0,(0,1,2,2,1,0,0,0)[n])
+    d=ImageDraw.Draw(out)
+    sleeve(d,(28,25),(35,33),(39,32),True)
+    x=(13,11,9,9,11,10,12,14)[n]
+    y=(31,27,24,22,22,23,27,30)[n]
+    d.line((x,y-14,x,y+2),fill=INK,width=2)
+    d.line((x,y-13,x,y+2),fill="#ffcb82")
+    wobble=(0,-1,0,1,0,-1,1,0)[n]
+    d.polygon([(x-7,y-14+wobble),(x-1,y-14),(x-1,y-8),(x-7,y-8+wobble)],
+              fill="#fff9ee",outline=INK)
+    d.line((x-6,y-9+wobble,x-2,y-9),fill="#d8cee9")
+    sleeve(d,(19,26),(16,30),(x,y))
+    if n in (5,6): sparkle(d,37,11,n-4)
+    return out
+
+def frames(style="classic"):
+    base=prepare(style)
+    animators=(idle,running,dragged,land,pout,sneak,snatch,flee,resist,give_back,celebrate,
+               sit,nap,wake,quiet_heart,tuck,feint)
+    return [[recolor(f(base,i),style) for i in range(8)] for f in animators]
 
 def atlas(rows):
     sh=blank((48*8,48*len(ROWS)))
@@ -402,7 +551,7 @@ def mod_icon(rows):
 def showcase(rows,r,n):
     """README-only example: the in-game overlay uses an item from the hotbar."""
     p=rows[r][n].copy()
-    if r in (7,8) or (r==6 and n>=3) or (r==9 and n<=4):
+    if r in (7,8,16) or (r==6 and n>=3) or (r==9 and n<=4):
         # A made-up trinket instead of a vanilla texture. It is never in the atlas.
         x=33; y=29
         if r==6: x+=(4,2,1,0,0)[n-3]
@@ -416,22 +565,24 @@ def showcase(rows,r,n):
         d.point((x-3,y-2),fill=WHITE)
     return p
 
-def preview(rows,picks=(0,1,6,1,4,4,4,2,3,3,4)):
-    # Two families of actions, five classic poses and a six-beat caper.
+def preview(rows,picks=(0,1,6,1,4,4,4,2,3,3,4,3,3,5,4,3,4)):
+    # Three families of actions: the regulars, a caper, and the little secrets.
     bg="#211928"; card="#34293b"; accent="#f0a3bc"; softer="#c6b6cb"; fill="#fff1e0"
-    w,h=984,482; out=Image.new("RGB",(w,h),bg); d=ImageDraw.Draw(out)
+    w,h=984,674; out=Image.new("RGB",(w,h),bg); d=ImageDraw.Draw(out)
     def label(x,y,t,col=fill,size=13):
         d.text((x,y),t,font=ImageFont.load_default(size=size),fill=col,stroke_width=0)
     label(26,15,"Sumi  /  Inventory Tsundere",fill,26)
-    label(27,50,"MOTION SHEET     11 MOVES    /    88 FRAMES",accent,12)
+    label(27,50,"MOTION SHEET     17 MOVES    /    136 FRAMES PER OUTFIT",accent,12)
     d.rounded_rectangle((803,22,954,57),radius=15,fill="#453048")
-    label(821,32,"FABRIC    /    0.2.0",fill,13)
+    label(821,32,"FABRIC    /    0.4.0",fill,13)
     titles=("Idle","Run","Picked up","Land","Pout","Sneak","Snatch","Flee",
-            "Resist","Give back","Celebrate")
+            "Resist","Give back","Celebrate","Perch","Nap","Wake","Heart","Cozy","White flag")
     sub=("a slow blink","quick feet","a little kick","soft rebound","h-hmph!",
-         "on tiptoe","just borrowing","loot in hand","not so fast!","a shy offer","you win!")
+         "on tiptoe","just borrowing","loot in hand","not so fast!","a shy offer","you win!",
+         "swinging feet","moonlit dreams","on watch!","take care","knees tucked","only kidding!")
     for label_,y0,count,offset,tint in (("BY THE INVENTORY",81,5,0,accent),
-                                      ("THE HOTBAR HEIST",273,6,5,"#91e5d7")):
+                                      ("THE HOTBAR HEIST",273,6,5,"#91e5d7"),
+                                      ("LITTLE SECRETS",465,6,11,"#ffda88")):
         label(27,y0,label_,tint,11)
         d.line((160,y0+7,w-27,y0+7),fill="#594356")
         for slot in range(count):
@@ -439,29 +590,34 @@ def preview(rows,picks=(0,1,6,1,4,4,4,2,3,3,4)):
             right=x+pitch-8
             d.rounded_rectangle((x,y,right,y+148),radius=10,fill=card,outline="#554256")
             label(x+11,y+8,f"{i+1:02d}",tint,10)
-            p=showcase(rows,i,picks[i]).resize((96,96),N)
+            style="classic" if i<5 or i==11 else ("mint" if i<11 or i==16 else "star")
+            p=showcase(rows[style],i,picks[i]).resize((96,96),N)
             out.paste(p,((x+right)//2-48,y+6),p)
             d.line((x+11,y+102,right-11,y+102),fill="#503d51")
             label(x+11,y+106,titles[i],fill,17);label(x+11,y+128,sub[i],softer,11)
-    label(27,460,"48 x 48 px    /    Demo gem shown in place of your hotbar item.",softer,11)
+    label(27,652,"48 x 48 px    /    Classic, Mint and Star    /    Demo gem shown in place of your hotbar item.",softer,11)
     return out
 
 def animated_preview(rows):
     # A compact no-dither edition. The GIF samples gameplay timings every 100 ms.
-    bg="#261d2e"; out=Image.new("RGB",(354,130),bg); d=ImageDraw.Draw(out)
+    bg="#261d2e"; out=Image.new("RGB",(354,196),bg); d=ImageDraw.Draw(out)
     font=ImageFont.load_default(size=9)
-    tags=("IDLE","RUN","HELD","LAND","POUT","SNEAK","SNATCH","FLEE","RESIST","RETURN","CHEER")
+    tags=("IDLE","RUN","HELD","LAND","POUT","SNEAK","SNATCH","FLEE","RESIST","RETURN","CHEER",
+          "PERCH","NAP","WAKE","HEART","COZY","FEINT")
+    by_row=[rows["classic" if i<5 or i==11 else ("mint" if i<11 or i==16 else "star")]
+            for i in range(len(ROWS))]
     starts=[]
     for i,tag in enumerate(tags):
-        x,y=(30+i*59,0) if i<5 else ((i-5)*59,66)
+        x,y=(30+i*59,0) if i<5 else (((i-5)%6)*59,66 if i<11 else 132)
         starts.append((x+5,y+1))
         d.rounded_rectangle((x+1,y+1,x+57,y+62),radius=4,fill="#392d40")
         d.text((x+29,y+49),tag,fill="#f4ccdc" if i<5 else "#91e5d7",font=font,anchor="mt")
     # Use one palette across the entire animation so the static background
     # stays bit-identical and GIF deltas don't unexpectedly repaint it.
+    out=out.quantize(colors=64,dither=Image.Dither.NONE).convert("RGB")
     colours=sorted({rgb for _,rgb in out.getcolors(maxcolors=512)}|
-                   {(r,g,b) for i in range(len(rows)) for j in range(8)
-                    for _,(r,g,b,a) in showcase(rows,i,j).getcolors() if a})
+                   {(r,g,b) for i in range(len(ROWS)) for j in range(8)
+                    for _,(r,g,b,a) in showcase(by_row[i],i,j).getcolors() if a})
     assert len(colours)<=256
     palette=Image.new("P",(1,1))
     palette.putpalette([v for colour in colours for v in colour]+[0]*((256-len(colours))*3))
@@ -470,10 +626,11 @@ def animated_preview(rows):
         picks=((t//200)%8, (t//90)%8, (t//115)%8,
                min(7,(t%960)//60), min(7,t//125), (t//100)%8,
                min(7,(t%800)//60),(t//85)%8,min(7,(t%800)//60),
-               min(7,(t%800)//80), (t//100)%8)
+               min(7,(t%800)//80), (t//100)%8, (t//200)%8, (t//200)%8,
+               min(7,(t%800)//75), (t//200)%8, (t//200)%8, min(7,(t%800)//60))
         frame=out.copy()
         for i,n in enumerate(picks):
-            p=showcase(rows,i,n);frame.paste(p,starts[i],p)
+            p=showcase(by_row[i],i,n);frame.paste(p,starts[i],p)
         seq.append(frame.quantize(palette=palette,dither=Image.Dither.NONE))
     seq[0].save(GIF,save_all=True,append_images=seq[1:],duration=100,loop=0,
                 disposal=1,optimize=True)
@@ -482,7 +639,7 @@ def animated_preview(rows):
 def verify(rows, compiled):
 
     assert len(rows)==len(ROWS) and all(len(row)==8 for row in rows)
-    assert compiled.mode=="RGBA" and compiled.size==(384,528)
+    assert compiled.mode=="RGBA" and compiled.size==(384,48*len(ROWS))
     assert {v for _,v in compiled.getchannel("A").getcolors()}=={0,255}
     for r,ims in enumerate(rows):
         assert len({im.tobytes() for im in ims})>=7,(ROWS[r],"insufficient motion")
@@ -501,21 +658,25 @@ def main():
     parser.add_argument("--check",action="store_true",help="verify the committed atlas instead of writing")
     parser.add_argument("--preview",action="store_true",help="also rebuild the static and animated contact sheets in art/")
     args=parser.parse_args()
-    rows=frames(); sheet=atlas(rows); verify(rows,sheet); icon=mod_icon(rows)
+    poses={style:frames(style) for style in STYLES}
+    files={ICON:mod_icon(poses["classic"])}
+    for style,rows in poses.items():
+        sheet=atlas(rows)
+        verify(rows,sheet)
+        files[ATLAS if style=="classic" else ATLAS.with_stem("tsundere_"+style)]=sheet
     if args.check:
-        for path,expected in ((ATLAS,sheet),(ICON,icon)):
+        for path,expected in files.items():
             with Image.open(path) as got:
                 if got.mode!=expected.mode or got.size!=expected.size or got.tobytes()!=expected.tobytes():
                     raise SystemExit(f"Committed {path.name} differs; run python art/build_atlas.py")
-        print("OK: 11 states × 8 frames, binary alpha, clear margins; atlas and icon match.")
+        print("OK: 3 outfits × 17 states × 8 frames, binary alpha, clear margins; atlases and icon match.")
         return
     ATLAS.parent.mkdir(parents=True,exist_ok=True)
-    sheet.save(ATLAS,optimize=True)
-    icon.save(ICON,optimize=True)
+    for path,im in files.items(): im.save(path,optimize=True)
     if args.preview:
-        preview(rows).save(PREVIEW,optimize=True)
-        animated_preview(rows)
-    print(f"Wrote {ATLAS.name}, 384×528, 88 frames.")
+        preview(poses).save(PREVIEW,optimize=True)
+        animated_preview(poses)
+    print("Wrote 3 atlases at 384×816, 136 frames each.")
 
 if __name__=="__main__":
     main()

@@ -1,28 +1,37 @@
 package dev.inventorytsundere.client;
 
 import dev.inventorytsundere.model.Pet;
-import dev.inventorytsundere.model.Playfield;
 import net.minecraft.client.font.TextRenderer;
 import net.minecraft.client.gl.RenderPipelines;
 import net.minecraft.client.gui.DrawContext;
 import net.minecraft.item.ItemStack;
 import net.minecraft.text.OrderedText;
 import net.minecraft.text.Text;
-import net.minecraft.util.Identifier;
 
 import java.util.ArrayList;
 import java.util.List;
+import java.util.concurrent.ThreadLocalRandom;
 
 /** 48 px cells, right-facing; item and text stay readable when Sumi turns. */
 final class CompanionRenderer {
-    private static final Identifier ATLAS=Identifier.of("inventory_tsundere","textures/gui/tsundere.png");
     private static final int CREAM=0xFFFFEEF8, PINK=0xFFFFA9CA, MINT=0xFF92F0CB, INK=0xF32A2034;
-    private static final int CELL=48, ATLAS_WIDTH=8*CELL, ATLAS_HEIGHT=11*CELL;
+    private static final int CELL=48, ATLAS_WIDTH=8*CELL, ATLAS_HEIGHT=17*CELL, WHITE_FLAG=16;
+    private static final Text KIDDING=Text.translatable("inventory_tsundere.feint");
+    private boolean lastDodge, feint;
 
-    void render(DrawContext g, TextRenderer font, Pet pet, ItemStack item, Text speech, int alpha) {
+    void render(DrawContext g, TextRenderer font, Pet pet, ItemStack item, Text speech, int alpha,
+                boolean allowFeintSpeech) {
         int n=pet.field().size(), x=(int)Math.round(pet.x()), y=(int)Math.round(pet.y());
         boolean right=pet.facingRight();
-        drawSprite(g,x,y,n,pet.pose().row,pet.frame(),right,alpha);
+        // A single roll on the second dodge. This is purely visual: the final
+        // tap, time limit and return path are exactly the same either way.
+        boolean dodging=pet.pose()==Pet.Pose.RESIST && pet.pokesLeft()==1;
+        if (dodging && !lastDodge) feint=ThreadLocalRandom.current().nextInt(5)==0;
+        lastDodge=dodging;
+        boolean waving=dodging && feint;
+        drawSprite(g,x,y,n,waving ? WHITE_FLAG : pet.pose().row,pet.frame(),right,alpha);
+        if (waving && allowFeintSpeech && speech!=null) speech=KIDDING;
+        if (pet.pose()==Pet.Pose.SNATCH && !item.isEmpty()) flourish(g,item,x,y,n,pet.frame(),right);
         if (!item.isEmpty() && pet.pranking()) drawSouvenir(g,pet,item,x,y,n,right);
         boolean chasing=pet.pose()==Pet.Pose.FLEE || pet.pose()==Pet.Pose.RESIST;
         if (speech!=null || chasing) bubble(g,font,pet,x,y,n,speech,chasing);
@@ -30,8 +39,25 @@ final class CompanionRenderer {
 
     static void drawSprite(DrawContext g,int x,int y,int n,int row,int column,boolean right,int alpha) {
         int u=column*CELL, v=row*CELL;
-        g.drawTexture(RenderPipelines.GUI_TEXTURED,ATLAS,x,y,(float)(right ? u : u+CELL),(float)v,
+        g.drawTexture(RenderPipelines.GUI_TEXTURED,Wardrobe.atlas(),x,y,(float)(right ? u : u+CELL),(float)v,
                 n,n,right ? CELL : -CELL,CELL,ATLAS_WIDTH,ATLAS_HEIGHT,(alpha<<24)|0xFFFFFF);
+    }
+
+    /** A glint for gems or two tumbling crumbs for snacks, inside the sprite cell. */
+    private static void flourish(DrawContext g,ItemStack item,int x,int y,int n,int frame,boolean right) {
+        int cx=x+n*(right ? 9 : 39)/CELL;
+        int cy=y+n*(21-frame*2)/CELL;
+        if (Wardrobe.isGem(item)) {
+            int r=frame==3 || frame==4 ? 2 : 1;
+            g.fill(cx-r,cy,cx+r+1,cy+1,MINT);
+            g.fill(cx,cy-r,cx+1,cy+r+1,MINT);
+            g.fill(cx,cy,cx+1,cy+1,CREAM);
+        } else if (Wardrobe.isSnack(item)) {
+            cy=y+n*(11+frame*3)/CELL;
+            g.fill(cx,cy,cx+2,cy+2,0xFFFFBD6A);
+            int dx=right ? 3 : -3;
+            g.fill(cx+dx,cy-3,cx+dx+1,cy-2,0xFFFFE6B2);
+        }
     }
 
     private static void drawSouvenir(DrawContext g,Pet pet,ItemStack item,int x,int y,int n,boolean right) {

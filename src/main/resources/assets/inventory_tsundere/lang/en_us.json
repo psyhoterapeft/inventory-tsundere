@@ -72,5 +72,21 @@
   "inventory_tsundere.snack.4": "Just a sniff!",
   "inventory_tsundere.snack.5": "Sharing is healthy!",
   "inventory_tsundere.hint": "Tap me!",
-  "inventory_tsundere.empty": "Hotbar is empty!"
+  "inventory_tsundere.empty": "Hotbar is empty!",
+  "inventory_tsundere.gem.0": "Shiny! Does it suit me?",
+  "inventory_tsundere.gem.1": "A new hairpin!",
+  "inventory_tsundere.gem.2": "My precious!",
+  "inventory_tsundere.gem.3": "Look at it sparkle!",
+  "inventory_tsundere.gem.4": "I'm just admiring it!",
+  "inventory_tsundere.gem.5": "Like a tiny star...",
+  "inventory_tsundere.wake": "Not asleep. On watch!",
+  "inventory_tsundere.feint": "I give up... Kidding!",
+  "inventory_tsundere.wardrobe.hint": "Try a nap or three taps!",
+  "inventory_tsundere.wardrobe.classic": "Lilac hoodie",
+  "inventory_tsundere.wardrobe.star": "Starlight cardigan",
+  "inventory_tsundere.wardrobe.mint": "Mint Lightning hoodie",
+  "inventory_tsundere.auto_prank.on": "Auto pranks: on",
+  "inventory_tsundere.auto_prank.off": "Auto pranks: off",
+  "inventory_tsundere.dialogue.on": "Dialogue: on",
+  "inventory_tsundere.dialogue.off": "Dialogue: off"
 }
