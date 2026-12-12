@@ -9,6 +9,8 @@
   "mixins": [ "inventory-tsundere.mixins.json" ],
   "depends": {
     "fabricloader": ">=0.18.4",
+    "fabric-resource-loader-v1": "*",
+    "fabric-api-base": "*",
     "minecraft": "1.21.11",
     "java": ">=21"
   }

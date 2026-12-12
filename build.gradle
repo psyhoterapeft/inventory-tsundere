@@ -5,11 +5,25 @@ plugins {
 version = '0.1.0'
 group = 'dev.inventorytsundere'
 
+loom {
+    mods {
+        inventory_tsundere { sourceSet sourceSets.main }
+    }
+}
+
 repositories { mavenCentral() }
 dependencies {
     minecraft 'com.mojang:minecraft:1.21.11'
     mappings 'net.fabricmc:yarn:1.21.11+build.6:v2'
     modImplementation 'net.fabricmc:fabric-loader:0.18.4'
+    // Fabric Loader discovers mods, but its resource module registers vanilla client
+    // packs. Ship that module and its sole Fabric dependency inside the release JAR.
+    for (String module : [
+            'net.fabricmc.fabric-api:fabric-resource-loader-v1:1.0.11+41ac47f03e',
+            'net.fabricmc.fabric-api:fabric-api-base:1.0.5+4ebb5c083e']) {
+        modImplementation module
+        include module
+    }
     testImplementation platform('org.junit:junit-bom:5.11.4')
     testImplementation 'org.junit.jupiter:junit-jupiter'
     testRuntimeOnly 'org.junit.platform:junit-platform-launcher'
@@ -32,3 +46,30 @@ tasks.withType(AbstractArchiveTask).configureEach {
     preserveFileTimestamps = false
     reproducibleFileOrder = true
 }
+
+tasks.register('verifyReleaseResources') {
+    dependsOn tasks.named('remapJar')
+    def archive = tasks.named('remapJar').flatMap { it.archiveFile }
+    inputs.file(archive)
+    doLast {
+        def parser = new groovy.json.JsonSlurper()
+        new java.util.zip.ZipFile(archive.get().asFile).withCloseable { file ->
+            def metadata = parser.parse(file.getInputStream(file.getEntry('fabric.mod.json')))
+            def nestedIds = metadata.jars.collect { entry ->
+                assert file.getEntry(entry.file) != null : "Unbundled dependency: ${entry.file}"
+                def input = file.getInputStream(file.getEntry(entry.file))
+                new java.util.zip.ZipInputStream(input).withCloseable { nested ->
+                    for (def inner = nested.nextEntry; inner != null; inner = nested.nextEntry) {
+                        if (inner.name == 'fabric.mod.json') return parser.parseText(new String(nested.readAllBytes(), 'UTF-8')).id
+                    }
+                    throw new GradleException("Missing Fabric descriptor inside ${entry.file}")
+                }
+            } as Set
+            assert nestedIds.containsAll(['fabric-api-base', 'fabric-resource-loader-v1']) : "Missing resource loader in ${nestedIds}"
+            for (String asset : ['textures/gui/tsundere.png', 'lang/en_us.json', 'lang/ru_ru.json']) {
+                assert file.getEntry("assets/inventory_tsundere/${asset}") != null : "Missing ${asset}"
+            }
+        }
+    }
+}
+check.dependsOn tasks.named('verifyReleaseResources')
