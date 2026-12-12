@@ -1,0 +1,52 @@
+name: Publish Inventory Tsundere v0.4.0
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - .github/workflows/release-0.4.0.yml
+
+concurrency:
+  group: release-inventory-tsundere-0.4.0
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
+        with:
+          distribution: temurin
+          java-version: '21'
+      - name: Build and verify the Fabric JAR
+        run: ./gradlew --no-daemon clean build
+      - name: Publish the verified binary and checksum
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          tag=v0.4.0
+          jar=inventory-tsundere-0.4.0.jar
+          test -s "build/libs/$jar"
+          (cd build/libs && sha256sum "$jar" > "$jar.sha256")
+          if gh release view "$tag" > /dev/null 2>&1; then
+            echo "Release $tag already exists; refusing to replace it." >&2
+            exit 1
+          fi
+          gh release create "$tag" --target "$GITHUB_SHA" --draft \
+            --title "Inventory Tsundere 0.4.0 · Гардероб Суми" \
+            --notes-file .github/release-notes/v0.4.0.md \
+            "build/libs/$jar" "build/libs/$jar.sha256"
+          gh release edit "$tag" --draft=false --latest
+          gh release view "$tag" --json url,isDraft,assets

@@ -41,6 +41,9 @@ processResources {
     inputs.property 'version', project.version
     filesMatching('fabric.mod.json') { expand(version: project.version) }
 }
+tasks.named('jar') {
+    from('LICENSE') { rename { 'LICENSE-inventory-tsundere' } }
+}
 tasks.named('test') { useJUnitPlatform() }
 tasks.withType(AbstractArchiveTask).configureEach {
     preserveFileTimestamps = false
@@ -58,6 +61,8 @@ tasks.register('verifyReleaseResources') {
         new java.util.zip.ZipFile(archive.get().asFile).withCloseable { file ->
             def metadata = parser.parse(file.getInputStream(file.getEntry('fabric.mod.json')))
             assert metadata.id == 'inventory_tsundere' && metadata.environment == 'client'
+            assert file.getEntry('LICENSE-inventory-tsundere') != null : 'Missing project MIT license'
+            assert metadata.license == 'MIT' : 'Missing MIT in mod metadata'
             assert metadata.version == releaseVersion : "Wrong release version: ${metadata.version}"
             assert file.getEntry(metadata.icon) != null : "Missing ${metadata.icon}"
             assert metadata.mixins == ['inventory-tsundere.mixins.json']
