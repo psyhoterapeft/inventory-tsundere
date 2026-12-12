@@ -1,0 +1,15 @@
+{
+  "schemaVersion": 1,
+  "id": "inventory_tsundere",
+  "version": "${version}",
+  "name": "Inventory Tsundere",
+  "description": "A tiny animated anime companion who lives on the edge of your inventory.",
+  "environment": "client",
+  "icon": "assets/inventory_tsundere/textures/icon.png",
+  "mixins": [ "inventory-tsundere.mixins.json" ],
+  "depends": {
+    "fabricloader": ">=0.18.4",
+    "minecraft": "1.21.11",
+    "java": ">=21"
+  }
+}

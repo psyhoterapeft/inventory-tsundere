@@ -1,0 +1,8 @@
+{
+  "required": true,
+  "minVersion": "0.8",
+  "package": "dev.inventorytsundere.mixin",
+  "compatibilityLevel": "JAVA_21",
+  "client": ["RecipeAccess", "InventoryMixin", "RecipeInputMixin", "ScreenExitMixin"],
+  "injectors": {"defaultRequire": 1}
+}
