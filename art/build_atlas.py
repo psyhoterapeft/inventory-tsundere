@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Compile Sumi's five illustrated key poses into a 40-frame, pixel-perfect GUI atlas.
+"""Compile Sumi's five illustrated key poses into an 88-frame, pixel-perfect GUI atlas.
 
 Requires Python >=3.10 and Pillow >=10.1. Re-run from any directory. The atlas and contact
 sheet are checked in; building or running Minecraft does not require Python or Pillow.
@@ -19,7 +19,7 @@ GIF = ART / "preview.gif"
 CELL = 48
 FOOT = 44
 N = Image.Resampling.NEAREST
-ROWS = ("idle", "run", "drag", "land", "pout")
+ROWS = ("idle", "run", "drag", "land", "pout", "sneak", "snatch", "flee", "resist", "return", "celebrate")
 
 INK = "#332039"
 EYE = "#5b2946"
@@ -207,12 +207,168 @@ def idle(base,n):
     im=shift_rows(im,lambda y:(sway if 12<=y<=17 or 27<=y<=32 else 0,0))
     return scale_anchored(im,1,h)
 
+# The original five poses remain the editable source of truth. These new actions
+# reuse their palette and silhouettes, with pixel joints added for the heist.
+def sleeve(draw, shoulder, elbow, cuff, far=False):
+    """Rounded, foreshortened hoodie sleeve with a two-tone ribbed cuff."""
+    points=[shoulder,elbow,cuff]
+    mid,lit=("#9677a1","#c4a4cc") if far else ("#c4a4cc","#dfc3dd")
+    for fill,w in ((INK,7),("#765980",5),(mid,4)):
+        draw.line(points,fill=fill,width=w,joint="curve")
+        rad=w//2
+        for x,y in points[1:]:
+            draw.ellipse((x-rad,y-rad,x+rad,y+rad),fill=fill)
+    x,y=elbow; a,b=cuff
+    draw.line([(x-1,y-1),(a,b-1)],fill=lit,width=2)
+    draw.line([(a-2,b+1),(a+1,b+1)],fill="#9677a1")
+    draw.line([(a-1,b-1),(a+1,b-1)],fill="#fff0e8")
+    draw.point((x,y-2),fill=lit)
+
+def sparkle(d,x,y,step,colour="#ffcb82"):
+    if step==0:
+        d.point((x,y),fill=colour)
+        return
+    d.line((x,y-step,x,y+step),fill=colour)
+    d.line((x-step,y,x+step,y),fill=colour)
+    d.point((x,y),fill="#fff0e8")
+
+def cradle(d,shift=0):
+    # Empty envelope for the runtime's actual item: centre (33,29), 14×14.
+    # The hands meet at the bottom of the same rectangle even as Sumi leans.
+    sleeve(d,(27+shift,25),(35,33),(39,32),far=True)
+    sleeve(d,(19+shift,26),(21+shift,32),(29,34))
+    d.line((28,32,31,32),fill="#fff0e8")
+    d.line((30,34,32,34),fill=SKIN)
+
+def sneak(base,n):
+    # Tiptoe: lower the torso and look from side to side. The two tip-toes
+    # alternate instead of translating a single, static crouch along the rail.
+    bob=(0,1,1,0,0,1,1,0)[n]
+    im=face(base[0],0,1 if n in (2,3,4) else 0)
+    upper=im.crop((0,0,48,35))
+    out=blank();d=ImageDraw.Draw(out)
+    for far in (True,False):
+        phase=(n+4*int(far))%8
+        stride=(-4,-3,-1,2,4,3,0,-2)[phase]
+        lift=(0,1,3,2,0,0,0,0)[phase]
+        x=22 if far else 25
+        joint_leg(d,(x,35+bob),(x+3+stride//2,38+bob-lift),
+                  (x+stride,41-lift),(x+stride+2,42-lift),far)
+    # Lean from the shoulders rather than rotating the image off the pixel grid.
+    for y in range(35):
+        draw_on(out,upper.crop((0,y,48,y+1)),((35-y)//8,y+2+bob))
+    sleeve(d,(21,28+bob),(17,31+bob),(20,34+bob))
+    sleeve(d,(29,27+bob),(33,29+bob),(34,25+bob),far=True)
+    for i in range(1+(n//2)%3):
+        x=35+i*4
+        d.rectangle((x,8-i,x+1,9-i),fill="#ffacc1")
+    return out
+
+def snatch(base,n):
+    # Knees bend -> a long sleeve darts out -> the item settles against the chest.
+    squat=(.88,.75,.78,.85,.98,1.03,1,.97)[n]
+    dx=(0,-1,1,2,1,-1,-1,0)[n]
+    out=scale_anchored(face(base[0],0,1 if n==1 else 0),1,squat,dx)
+    d=ImageDraw.Draw(out)
+    if n<4:
+        a=(27,28,34,38)[n];b=(33,35,34,30)[n]
+        sleeve(d,(21+dx,44-round(18*squat)),(23+dx,33),(a,b))
+    else:
+        cradle(d,dx)
+    if n in (1,2,3):
+        d.line((35,35-n,39,35-n),fill="#ffacc1")
+        d.line((37,37-n,41,37-n),fill=WHITE)
+    if n>=3:
+        sparkle(d,39,18-(n-3),(1,3,2,1,0)[n-3])
+    return out
+
+def flee(base,n):
+    # Getaway silhouette: lean away from the held object, hug it, kick up dust.
+    out=blank()
+    draw_on(out,running(base,n),(-3,0))
+    d=ImageDraw.Draw(out);cradle(d,-2)
+    for offset in (0,4):
+        phase=(n+offset)%8
+        if phase<4:
+            x=9-phase; y=24+offset
+            d.line((x-2,y,x+2,y),fill="#c4a4cc")
+            d.point((x-3,y),fill="#765980")
+    t=n%4
+    if t<3:
+        sparkle(d,10-2*t,41-t,1 if t==1 else 0,colour="#dfc3dd")
+    # Sweat bead, intentionally cool against the berry and lilac palette.
+    x=11-t; y=10+t
+    d.polygon([(x,y),(x-1,y+2),(x,y+3),(x+1,y+2)],fill="#75cadd")
+    d.point((x,y+1),fill=WHITE)
+    return out
+
+def resist(base,n):
+    # Brace the feet in opposite directions and let the shoulders wobble. Her
+    # hands stay pinned to the item; the eyebrows and anger flashes do the acting.
+    shake=(-1,-3,1,-2,2,-1,0,0)[n]
+    im=face(base[4],4)
+    out=blank();d=ImageDraw.Draw(out)
+    joint_leg(d,(26,34),(28,38),(30,41),(32,42),True)
+    joint_leg(d,(23,34),(20,37),(17,41),(19,42))
+    for y in range(35):
+        draw_on(out,im.crop((0,y,48,y+1)),(round(shake*(35-y)/31)-1,y+1))
+    cradle(d,shake//2)
+    x,y=10+shake,11+(n%2)
+    for i,j in ((-1,-1),(1,-1),(-1,1),(1,1)):
+        d.line([(x+i*3,y+j),(x+i,y+j),(x+i,y+j*3)],fill=PIN,width=1)
+    if n in (1,3,5):
+        d.line((34,39,37,42),fill="#f094b3")
+        d.line((36,38,40,39),fill="#ffe6d4")
+    return out
+
+def give_back(base,n):
+    # One last squeeze, slow offer, then look down and draw the cuffs back.
+    out=scale_anchored(face(base[0],0,(1,0,0,0,2,2,1,0)[n]),1,
+                       (.97,.98,1,1.01,1,.98,.95,1)[n],dx=(0,0,1,1,0,-1,-1,0)[n])
+    d=ImageDraw.Draw(out)
+    x=(29,30,32,35,36,33,26,21)[n];y=(33,32,32,32,32,32,32,31)[n]
+    sleeve(d,(28,25),(31,29),(min(39,x+5),y-2),True)
+    sleeve(d,(19,26),(21+(x-21)//3,32),(x,y))
+    if n in (2,3,4,5,6):
+        sparkle(d,38+n//2,22-n,(1,2,2,1,0)[n-2],colour="#ffe6d4")
+    if n in (4,5,6):
+        d.line((20,19+(n==6),23,19+(n==6)),fill="#f094b3")
+    return out
+
+def celebrate(base,n):
+    # Round off the exchange with an actual little jump and a two-handed cheer.
+    lift=(0,-3,1,4,5,3,-2,0)[n]
+    excitement=(0,1,3,5,6,5,2,0)[n]
+    h=(1,.88,.97,.97,.95,.97,.92,1)[n]
+    out=scale_anchored(face(base[0],0,2 if n in (3,4,5) else 0),1,h,
+                       dy=-max(0,lift))
+    if n in (0,7):
+        if n==7: sparkle(ImageDraw.Draw(out),37,10,1,colour=PIN)
+        return out
+    d=ImageDraw.Draw(out)
+    for sign in (-1,1):
+        cy=26-max(lift,0)
+        sleeve(d,(24+5*sign,cy),(24+9*sign,cy+4-excitement),
+               (24+(9+excitement//2)*sign,cy+5-2*excitement),sign==1)
+    if n in (2,3,4,5,6):
+        # Pixel heart rises free of the hair; the small stars trail its motion.
+        x=37+n//3;y=13-n
+        for j,row in enumerate(("0110110","1111111","1111111","0111110","0011100","0001000")):
+            for i,on in enumerate(row):
+                if on=='1': d.point((x+i,y+j),fill=PIN if j<3 else "#cd6b87")
+        d.point((x+1,y+1),fill=WHITE)
+        sparkle(d,9-(n%3),17-n,(1,2,1,2,0)[n-2],colour="#ffcb82")
+        sparkle(d,7,30-n,1,colour="#82dcd7")
+    return out
+
+
 def frames():
     base=prepare()
-    return [[f(base,i) for i in range(8)] for f in (idle,running,dragged,land,pout)]
+    return [[f(base,i) for i in range(8)] for f in (idle,running,dragged,land,pout,
+                                                     sneak,snatch,flee,resist,give_back,celebrate)]
 
 def atlas(rows):
-    sh=blank((48*8,48*5))
+    sh=blank((48*8,48*len(ROWS)))
     for r,frames_ in enumerate(rows):
         for f,im in enumerate(frames_):
             draw_on(sh,im,(48*f,48*r))
@@ -243,60 +399,90 @@ def mod_icon(rows):
         d.line((x-1,y,x+1,y),fill=WHITE)
     return im.resize((128,128),N)
 
-def preview(rows,picks=(0,1,6,1,4)):
+def showcase(rows,r,n):
+    """README-only example: the in-game overlay uses an item from the hotbar."""
+    p=rows[r][n].copy()
+    if r in (7,8) or (r==6 and n>=3) or (r==9 and n<=4):
+        # A made-up trinket instead of a vanilla texture. It is never in the atlas.
+        x=33; y=29
+        if r==6: x+=(4,2,1,0,0)[n-3]
+        if r==9: x+=n; y-=max(0,n-2)
+        d=ImageDraw.Draw(p)
+        d.polygon([(x-6,y-2),(x-4,y-5),(x+3,y-5),(x+6,y-2),(x,y+6)],fill=INK)
+        d.polygon([(x-5,y-2),(x-3,y-4),(x+2,y-4),(x+5,y-2),(x,y+4)],fill="#329098")
+        d.polygon([(x-2,y-2),(x+2,y-2),(x,y+4)],fill="#64e0d1")
+        d.line((x-4,y-2,x+4,y-2),fill="#91f3d9")
+        d.point((x-2,y-3),fill=WHITE)
+        d.point((x-3,y-2),fill=WHITE)
+    return p
 
-    # Deterministic contact sheet. Use Pillow's embedded font (no OS font dependencies).
-    bg="#241c2b"; card="#34293b"; accent="#f0a3bc"; softer="#b8a6bd"; fill="#fff1e0"
-    w,h=850,277; out=Image.new("RGB",(w,h),bg); d=ImageDraw.Draw(out)
+def preview(rows,picks=(0,1,6,1,4,4,4,2,3,3,4)):
+    # Two families of actions, five classic poses and a six-beat caper.
+    bg="#211928"; card="#34293b"; accent="#f0a3bc"; softer="#c6b6cb"; fill="#fff1e0"
+    w,h=984,482; out=Image.new("RGB",(w,h),bg); d=ImageDraw.Draw(out)
     def label(x,y,t,col=fill,size=13):
         d.text((x,y),t,font=ImageFont.load_default(size=size),fill=col,stroke_width=0)
-    label(26,18,"Sumi  /  Inventory Tsundere",fill,26)
-    label(27,52,"ANIMATION NOTES  /  5 MOVES    /    40 FRAMES",accent,12)
-    d.line((27,79,823,79),fill="#5c465a")
-    titles=("Idle","Run","Picked up","Land","Pout")
-    sub=("a slow blink","quick feet","a little kick","soft rebound","h-hmph!")
-    for i,(title,caption,n) in enumerate(zip(titles,sub,picks)):
-        x=26+161*i;y=97
-        d.rounded_rectangle((x,y,x+153,y+150),radius=10,fill=card,outline="#554256")
-        label(x+11,y+8,"0"+str(i+1),accent,10)
-        p=rows[i][n].resize((96,96),N)
-        out.paste(p,(x+29,y+9),p)
-        d.line((x+12,y+106,x+141,y+106),fill="#503d51")
-        label(x+12,y+110,title,fill,17);label(x+12,y+132,caption,softer,11)
-    label(27,257,"Inventory Tsundere   /   Pixel sprite system",softer,10)
+    label(26,15,"Sumi  /  Inventory Tsundere",fill,26)
+    label(27,50,"MOTION SHEET     11 MOVES    /    88 FRAMES",accent,12)
+    d.rounded_rectangle((803,22,954,57),radius=15,fill="#453048")
+    label(821,32,"FABRIC    /    0.2.0",fill,13)
+    titles=("Idle","Run","Picked up","Land","Pout","Sneak","Snatch","Flee",
+            "Resist","Give back","Celebrate")
+    sub=("a slow blink","quick feet","a little kick","soft rebound","h-hmph!",
+         "on tiptoe","just borrowing","loot in hand","not so fast!","a shy offer","you win!")
+    for label_,y0,count,offset,tint in (("BY THE INVENTORY",81,5,0,accent),
+                                      ("THE HOTBAR HEIST",273,6,5,"#91e5d7")):
+        label(27,y0,label_,tint,11)
+        d.line((160,y0+7,w-27,y0+7),fill="#594356")
+        for slot in range(count):
+            i=slot+offset; pitch=(w-48)//count; x=27+pitch*slot; y=y0+24
+            right=x+pitch-8
+            d.rounded_rectangle((x,y,right,y+148),radius=10,fill=card,outline="#554256")
+            label(x+11,y+8,f"{i+1:02d}",tint,10)
+            p=showcase(rows,i,picks[i]).resize((96,96),N)
+            out.paste(p,((x+right)//2-48,y+6),p)
+            d.line((x+11,y+102,right-11,y+102),fill="#503d51")
+            label(x+11,y+106,titles[i],fill,17);label(x+11,y+128,sub[i],softer,11)
+    label(27,460,"48 x 48 px    /    Demo gem shown in place of your hotbar item.",softer,11)
     return out
 
 def animated_preview(rows):
-    # A compact no-dither edition for the README; uses the same atlas frames
-    # and state timers as the in-game sprite. One-shots hold before looping.
-    out=Image.new("RGB",(295,64),"#261d2e"); d=ImageDraw.Draw(out)
-    font=ImageFont.load_default(size=9); tags=("IDLE","RUN","HELD","LAND","POUT")
+    # A compact no-dither edition. The GIF samples gameplay timings every 100 ms.
+    bg="#261d2e"; out=Image.new("RGB",(354,130),bg); d=ImageDraw.Draw(out)
+    font=ImageFont.load_default(size=9)
+    tags=("IDLE","RUN","HELD","LAND","POUT","SNEAK","SNATCH","FLEE","RESIST","RETURN","CHEER")
+    starts=[]
     for i,tag in enumerate(tags):
-        x=i*59
-        d.rounded_rectangle((x+1,1,x+57,62),radius=4,fill="#392d40")
-        d.text((x+29,49),tag,fill="#f4ccdc",font=font,anchor="mt")
+        x,y=(30+i*59,0) if i<5 else ((i-5)*59,66)
+        starts.append((x+5,y+1))
+        d.rounded_rectangle((x+1,y+1,x+57,y+62),radius=4,fill="#392d40")
+        d.text((x+29,y+49),tag,fill="#f4ccdc" if i<5 else "#91e5d7",font=font,anchor="mt")
     # Use one palette across the entire animation so the static background
     # stays bit-identical and GIF deltas don't unexpectedly repaint it.
     colours=sorted({rgb for _,rgb in out.getcolors(maxcolors=512)}|
-                   {(r,g,b) for row in rows for frame in row
-                    for _,(r,g,b,a) in frame.getcolors() if a})
+                   {(r,g,b) for i in range(len(rows)) for j in range(8)
+                    for _,(r,g,b,a) in showcase(rows,i,j).getcolors() if a})
     assert len(colours)<=256
     palette=Image.new("P",(1,1))
     palette.putpalette([v for colour in colours for v in colour]+[0]*((256-len(colours))*3))
     seq=[]
-    for t in range(0,2400,100):
+    for t in range(0,1600,100):
         picks=((t//200)%8, (t//90)%8, (t//115)%8,
-               min(7,(t%960)//60), min(7,(t%1440)//125))
+               min(7,(t%960)//60), min(7,t//125), (t//100)%8,
+               min(7,(t%800)//60),(t//85)%8,min(7,(t%800)//60),
+               min(7,(t%800)//80), (t//100)%8)
         frame=out.copy()
         for i,n in enumerate(picks):
-            p=rows[i][n];frame.paste(p,(i*59+5,1),p)
+            p=showcase(rows,i,n);frame.paste(p,starts[i],p)
         seq.append(frame.quantize(palette=palette,dither=Image.Dither.NONE))
     seq[0].save(GIF,save_all=True,append_images=seq[1:],duration=100,loop=0,
                 disposal=1,optimize=True)
-                
+
+
 def verify(rows, compiled):
 
-    assert compiled.mode=="RGBA" and compiled.size==(384,240)
+    assert len(rows)==len(ROWS) and all(len(row)==8 for row in rows)
+    assert compiled.mode=="RGBA" and compiled.size==(384,528)
     assert {v for _,v in compiled.getchannel("A").getcolors()}=={0,255}
     for r,ims in enumerate(rows):
         assert len({im.tobytes() for im in ims})>=7,(ROWS[r],"insufficient motion")
@@ -304,9 +490,10 @@ def verify(rows, compiled):
             x,y,z,t=im.getbbox()
             assert 0<x<z<48 and 0<y<t<48,(ROWS[r],i,im.getbbox())
             assert (z-x)>=18 and (t-y)>=22
+            assert 100 < im.getchannel("A").histogram()[255] < 1700
             assert compiled.crop((48*i,48*r,48*i+48,48*r+48)).tobytes()==im.tobytes()
     # Standing and running feet must never cross the frame's support plane.
-    for r in (0,1,3,4):
+    for r in range(len(ROWS)):
         assert all(im.getbbox()[3] <= FOOT+1 for im in rows[r]),ROWS[r]
 
 def main():
@@ -320,7 +507,7 @@ def main():
             with Image.open(path) as got:
                 if got.mode!=expected.mode or got.size!=expected.size or got.tobytes()!=expected.tobytes():
                     raise SystemExit(f"Committed {path.name} differs; run python art/build_atlas.py")
-        print("OK: 5 states × 8 frames, binary alpha, clear margins; atlas and icon match.")
+        print("OK: 11 states × 8 frames, binary alpha, clear margins; atlas and icon match.")
         return
     ATLAS.parent.mkdir(parents=True,exist_ok=True)
     sheet.save(ATLAS,optimize=True)
@@ -328,7 +515,7 @@ def main():
     if args.preview:
         preview(rows).save(PREVIEW,optimize=True)
         animated_preview(rows)
-    print(f"Wrote {ATLAS.name}, 384×240, 40 frames.")
+    print(f"Wrote {ATLAS.name}, 384×528, 88 frames.")
 
 if __name__=="__main__":
     main()

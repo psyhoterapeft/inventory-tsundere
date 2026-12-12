@@ -3,7 +3,7 @@
   "id": "inventory_tsundere",
   "version": "${version}",
   "name": "Inventory Tsundere",
-  "description": "A tiny animated anime companion who lives on the edge of your inventory.",
+  "description": "Sumi plays beside your hotbar, in your inventory and in chests. Her item heists are entirely cosmetic.",
   "environment": "client",
   "icon": "assets/inventory_tsundere/textures/icon.png",
   "mixins": [ "inventory-tsundere.mixins.json" ],

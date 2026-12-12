@@ -54,7 +54,7 @@ class PetTest {
         press(p); p.clear(); assertFalse(p.visible()); assertFalse(p.captured());
         p.layout(regular()); assertFalse(p.releasePointer(0,0,0));
     }
-    @Test void allDisplayScalesPathsAndReleaseSweepsRespectReservedArea() {
+    @Test void allDisplayScalesPathsAndReleaseSweepsStayOnScreenAndClearOfSidePanels() {
         java.util.Random random=new java.util.Random(0xB055);
         for (int width:new int[]{240,320,427,640,854}) for (int height:new int[]{180,230,240,300,480}) {
             for (int size:new int[]{24,32,40}) for (boolean book:new boolean[]{false,true}) for (boolean effects:new boolean[]{false,true}) {
@@ -68,7 +68,11 @@ class PetTest {
                     double x=random.nextDouble()*(width+80)-40, y=random.nextDouble()*(height+80)-40;
                     p.movePointer(x,y);
                     assertTrue(f.safe(p.x(),p.y()));
-                    assertTrue(f.outsideWidgets(p.x(),p.y(),p.x()+size,p.y()+size));
+                    assertTrue(p.x()>=0 && p.y()>=0 && p.x()+size<=width && p.y()+size<=height);
+                    if (p.y()+size > f.view().top() && p.y() < f.view().top()+166) {
+                        if (book) assertTrue(p.x()>=left || p.x()+size<=left-184);
+                        if (effects) assertTrue(p.x()+size<=left+176);
+                    }
                     assertTrue(p.releasePointer(x,y,0));
                     for (int j=0;j<40;j++) { p.advance(.025); assertTrue(f.safe(p.x(),p.y())); }
                 }

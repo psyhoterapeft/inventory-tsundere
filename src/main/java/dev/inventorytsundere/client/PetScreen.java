@@ -1,6 +1,6 @@
 package dev.inventorytsundere.client;
 
-/** Unique bridge implemented only by the mixin for the vanilla survival inventory. */
+/** Only the survival bag and chest-like screens implement this bridge. */
 public interface PetScreen {
     Companion inventorytsundere$companion();
     void inventorytsundere$syncLayout();
